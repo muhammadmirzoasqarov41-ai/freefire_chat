@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Z!nox Chat | Free Fire Community</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Exo+2:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+  <style>
+    :root {
+      --bg: #05070d;
+      --panel: #0d1220cc;
+      --panel-solid: #0f1525;
+      --line: #243252;
+      --text: #e5edff;
+      --muted: #8ea2c8;
+      --accent: #25d0ff;
+      --accent-2: #ff5c7a;
+      --ok: #33f6a7;
+      --warn: #ffcd52;
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Exo 2", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 15% 20%, #1a2340 0%, transparent 42%),
+        radial-gradient(circle at 80% 15%, #301b36 0%, transparent 35%),
+        radial-gradient(circle at 50% 85%, #11242b 0%, transparent 40%),
+        var(--bg);
+    }
+
+    .noise {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.16;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.2) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+      z-index: 0;
+    }
+
+    .view {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: none;
+      animation: fadeIn 380ms ease;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .glass {
+      background: linear-gradient(165deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-wrap {
+      margin: auto;
+      width: min(960px, 94vw);
+      min-height: min(680px, 92vh);
+      border-radius: 30px;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      overflow: hidden;
+    }
+
+    .auth-showcase {
+      position: relative;
+      padding: 46px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(165deg, rgba(37, 208, 255, 0.18), rgba(255, 92, 122, 0.08));
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .brand-title {
+      font-family: Orbitron, sans-serif;
+      font-size: clamp(2rem, 4.5vw, 4rem);
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      line-height: 1.05;
+      text-shadow: 0 0 35px rgba(37, 208, 255, 0.24);
+    }
+
+    .brand-title span {
+      color: var(--accent-2);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 12px;
+      color: #d6e9ff;
+      width: fit-content;
+      backdrop-filter: blur(8px);
+    }
+
+    .chip i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
+
+    .auth-copy {
+      max-width: 430px;
+      color: #dce6ff;
+      line-height: 1.4;
+      font-size: 15px;
+      opacity: 0.9;
+      margin-top: 18px;
+    }
+
+    .pulse-grid {
+      position: absolute;
+      right: -90px;
+      bottom: -100px;
+      width: 360px;
+      height: 360px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, rgba(37, 208, 255, 0.25), transparent 64%);
+      animation: floaty 5s ease-in-out infinite;
+    }
+
+    @keyframes floaty {
+      0%,
+      100% {
+        transform: translateY(0px);
+      }
+      50% {
+        transform: translateY(-12px);
+      }
+    }
+
+    .auth-panel {
+      padding: 38px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 22px;
+    }
+
+    .tabs {
+      display: flex;
+      background: #0b1120;
+      border: 1px solid var(--line);
+      padding: 5px;
+      border-radius: 14px;
+      gap: 5px;
+    }
+
+    .tab {
+      flex: 1;
+      border: none;
+      color: var(--muted);
+      background: transparent;
+      border-radius: 10px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      padding: 11px;
+      transition: all 220ms ease;
+    }
+
+    .tab.active {
+      background: linear-gradient(130deg, var(--accent), #4ca4ff);
+      color: #04132a;
+      box-shadow: 0 10px 24px rgba(37, 208, 255, 0.28);
+    }
+
+    .auth-form {
+      display: grid;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+      font-size: 13px;
+      color: #c3d3f6;
+      letter-spacing: 0.2px;
+    }
+
+    .input {
+      width: 100%;
+      border-radius: 13px;
+      border: 1px solid #2a3a5f;
+      background: rgba(8, 14, 28, 0.9);
+      color: #ecf3ff;
+      padding: 13px 14px;
+      outline: none;
+      transition: border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(37, 208, 255, 0.18);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 13px;
+      cursor: pointer;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      transition: transform 180ms ease, box-shadow 180ms ease;
+    }
+
+    .btn-primary {
+      padding: 13px 18px;
+      background: linear-gradient(135deg, var(--accent-2), #ff8b5f);
+      color: #fff;
+      box-shadow: 0 14px 24px rgba(255, 92, 122, 0.33);
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: #a8b7d8;
+      line-height: 1.35;
+    }
+
+    .error {
+      color: #ff9ea5;
+      font-size: 12px;
+      min-height: 15px;
+    }
+
+    .success {
+      color: #7bfac8;
+      font-size: 12px;
+      min-height: 15px;
+    }
+
+    .intro-shell {
+      width: min(940px, 95vw);
+      margin: auto;
+      border-radius: 26px;
+      padding: 34px;
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      gap: 28px;
+    }
+
+    .slides {
+      display: grid;
+      min-height: 450px;
+      position: relative;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 300ms ease;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      gap: 16px;
+      padding: 22px;
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0px);
+    }
+
+    .slide h2 {
+      font-family: Orbitron, sans-serif;
+      font-size: clamp(1.8rem, 4vw, 3rem);
+    }
+
+    .slide p {
+      max-width: 700px;
+      margin: 0 auto;
+      color: #cad8f7;
+      line-height: 1.45;
+    }
+
+    .slider-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #46618f;
+      transition: all 220ms ease;
+    }
+
+    .dot.active {
+      transform: scale(1.2);
+      background: var(--accent);
+      box-shadow: 0 0 14px rgba(37, 208, 255, 0.9);
+    }
+
+    .intro-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-outline {
+      padding: 12px 20px;
+      background: transparent;
+      border: 1px solid #33527d;
+      color: #d9e7ff;
+    }
+
+    .chat-shell {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      min-height: 0;
+    }
+
+    .side-top {
+      padding: 22px 16px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .side-logo {
+      font-family: Orbitron, sans-serif;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      font-size: 20px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: #bfcee9;
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .status i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .status.online i {
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
+
+    .side-actions {
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .side-btn {
+      border-radius: 12px;
+      border: 1px solid #2a3c62;
+      background: #0b1324;
+      color: #e0ebff;
+      padding: 10px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 170ms ease;
+    }
+
+    .side-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .rooms {
+      overflow: auto;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+
+    .room-item {
+      border-radius: 12px;
+      padding: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(8, 17, 36, 0.8);
+      cursor: pointer;
+      transition: all 170ms ease;
+      display: grid;
+      gap: 4px;
+    }
+
+    .room-item:hover,
+    .room-item.active {
+      border-color: rgba(37, 208, 255, 0.7);
+      box-shadow: inset 0 0 0 1px rgba(37, 208, 255, 0.15);
+      transform: translateY(-1px);
+    }
+
+    .room-item small {
+      color: #a7b9de;
+      font-size: 11px;
+    }
+
+    .profile-card {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 12px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      background: linear-gradient(140deg, var(--accent), #5585ff);
+      color: #0a152d;
+    }
+
+    .meta-name {
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .meta-sub {
+      color: #95a9d2;
+      font-size: 11px;
+    }
+
+    .icon-btn {
+      border: 1px solid #2a3e66;
+      background: #0a1428;
+      color: #e2edff;
+      border-radius: 11px;
+      width: 34px;
+      height: 34px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .chat-main {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+    }
+
+    .chat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(9, 14, 26, 0.7);
+      backdrop-filter: blur(8px);
+    }
+
+    .chat-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .chat-subtitle {
+      color: #9fb3d9;
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .message-list {
+      overflow: auto;
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+      background-image: linear-gradient(transparent 95%, rgba(255, 255, 255, 0.02));
+      background-size: 100% 28px;
+    }
+
+    .msg {
+      display: grid;
+      gap: 4px;
+      max-width: min(78%, 560px);
+      animation: messageIn 220ms ease;
+    }
+
+    @keyframes messageIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0px);
+      }
+    }
+
+    .msg .bubble {
+      border-radius: 14px;
+      padding: 10px 12px;
+      line-height: 1.35;
+      font-size: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      word-break: break-word;
+    }
+
+    .msg .name {
+      font-size: 11px;
+      color: #adc3f0;
+      font-weight: 600;
+    }
+
+    .msg .time {
+      font-size: 10px;
+      color: #88a0ce;
+    }
+
+    .msg.me {
+      justify-self: end;
+      text-align: right;
+    }
+
+    .msg.me .bubble {
+      background: linear-gradient(140deg, rgba(255, 92, 122, 0.26), rgba(255, 139, 95, 0.18));
+      border-color: rgba(255, 139, 95, 0.45);
+    }
+
+    .msg.other .bubble {
+      background: rgba(18, 30, 56, 0.9);
+      border-color: rgba(37, 208, 255, 0.22);
+    }
+
+    .composer {
+      padding: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      background: rgba(8, 13, 24, 0.84);
+    }
+
+    .composer-input {
+      border-radius: 13px;
+      border: 1px solid #2a3e66;
+      background: #0b162e;
+      color: #e8f0ff;
+      padding: 12px 14px;
+      resize: none;
+      outline: none;
+      max-height: 130px;
+      min-height: 44px;
+      line-height: 1.35;
+    }
+
+    .composer-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(37, 208, 255, 0.12);
+    }
+
+    .send-btn {
+      padding: 0 20px;
+      min-height: 44px;
+      background: linear-gradient(130deg, var(--accent), #45b6ff);
+      color: #0b1530;
+      font-weight: 800;
+    }
+
+    .muted {
+      color: #95add7;
+      font-size: 12px;
+    }
+
+    .modal-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(3px);
+    }
+
+    .modal-wrap.active {
+      display: flex;
+    }
+
+    .modal {
+      width: min(520px, 95vw);
+      border-radius: 18px;
+      padding: 18px;
+      background: var(--panel-solid);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+      display: grid;
+      gap: 14px;
+    }
+
+    .modal h3 {
+      font-family: Orbitron, sans-serif;
+      letter-spacing: 0.3px;
+    }
+
+    .color-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      cursor: pointer;
+    }
+
+    .warn-note {
+      font-size: 12px;
+      color: #ffc488;
+      line-height: 1.4;
+      border: 1px solid rgba(255, 196, 136, 0.35);
+      background: rgba(255, 196, 136, 0.09);
+      border-radius: 10px;
+      padding: 8px 9px;
+    }
+
+    .hide {
+      display: none !important;
+    }
+
+    @media (max-width: 980px) {
+      .auth-wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .auth-showcase {
+        min-height: 220px;
+      }
+
+      .chat-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(320px, 92vw);
+        z-index: 8;
+        transform: translateX(-102%);
+        transition: transform 220ms ease;
+      }
+
+      .sidebar.open {
+        transform: translateX(0%);
+      }
+
+      .chat-main {
+        grid-template-rows: auto 1fr auto;
+      }
+
+      .menu-mobile {
+        display: inline-flex !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="noise"></div>
+
+  <section id="authView" class="view active">
+    <div class="auth-wrap glass">
+      <aside class="auth-showcase">
+        <div>
+          <div class="chip"><i></i> Free Fire Community Online</div>
+          <h1 class="brand-title" style="margin-top: 22px;">Z!nox <span>Chat</span></h1>
+          <p class="auth-copy">
+            Gamerlar uchun maxsus platforma: global chat, private room, profil, settings va tezkor muloqot.
+            Frontend bitta HTML ichida ishlaydi, Vercel deployga mos.
+          </p>
+        </div>
+        <div class="chip"><i></i> Real-time: Ably • Saqlash: Database Ready</div>
+        <div class="pulse-grid"></div>
+      </aside>
+
+      <main class="auth-panel">
+        <div>
+          <h2 style="font-size: 26px; font-family: Orbitron, sans-serif; margin-bottom: 8px;">Kirish</h2>
+          <p class="muted">Ro'yxatdan o'ting yoki akkauntingizga kiring.</p>
+        </div>
+
+        <div class="tabs">
+          <button id="loginTab" class="tab active" type="button">LOG IN</button>
+          <button id="signupTab" class="tab" type="button">SIGN UP</button>
+        </div>
+
+        <form id="authForm" class="auth-form">
+          <label class="field" id="nameField" style="display: none;">
+            Ism
+            <input id="nameInput" class="input" type="text" placeholder="Masalan: ProGamer" maxlength="30" />
+          </label>
+
+          <label class="field">
+            Email
+            <input id="emailInput" class="input" type="email" placeholder="you@example.com" required />
+          </label>
+
+          <label class="field">
+            Parol
+            <input id="passwordInput" class="input" type="password" placeholder="Kamida 6 ta belgi" minlength="6" required />
+          </label>
+
+          <button id="submitBtn" class="btn btn-primary" type="submit">Davom etish</button>
+          <p id="authError" class="error"></p>
+          <p id="authSuccess" class="success"></p>
+          <p class="hint">
+            Maxfiylik: parol va login ma'lumotlarini uchinchi tomonga yubormang. Ular faqat autentifikatsiya uchun ishlatiladi.
+          </p>
+        </form>
+      </main>
+    </div>
+  </section>
+
+  <section id="introView" class="view">
+    <div class="intro-shell glass">
+      <div class="slides">
+        <article class="slide active" data-slide="1">
+          <h2>Assalomu alaykum, <span id="introName" style="color: var(--accent);"></span></h2>
+          <p>
+            Z!nox Chatga xush kelibsiz. Free Fire o'yinchilari uchun tezkor aloqa va hamjamiyat markazi tayyor.
+          </p>
+        </article>
+        <article class="slide" data-slide="2">
+          <h2 style="color: var(--accent-2);">Bu Sayt Haqida</h2>
+          <p>
+            Dashboard Telegram uslubida: Global chat barchaga ochiq, private room esa do'stlaringiz bilan yopiq muloqot uchun.
+            Har bir room 6 xonali ID bilan boshqariladi.
+          </p>
+        </article>
+        <article class="slide" data-slide="3">
+          <h2>Privacy Policy</h2>
+          <p>
+            Sizning xabarlaringiz saqlanishi uchun database va xavfsiz backend ishlating. Aloqa: +998880741015, Telegram: @Zinox_1M.
+            Akkaunt xavfsizligi uchun parolni hech qachon oshkor qilmang.
+          </p>
+        </article>
+      </div>
+
+      <div class="slider-controls">
+        <div class="dot active" data-dot="1"></div>
+        <div class="dot" data-dot="2"></div>
+        <div class="dot" data-dot="3"></div>
+      </div>
+
+      <div class="intro-actions">
+        <button id="prevSlideBtn" class="btn btn-outline" type="button">Ortga</button>
+        <button id="nextSlideBtn" class="btn btn-primary" type="button">Keyingisi</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="chatView" class="view">
+    <div class="chat-shell">
+      <aside id="sidebar" class="sidebar">
+        <div class="side-top">
+          <div>
+            <div class="side-logo">Z!NOX CHAT</div>
+            <div id="connectionStatus" class="status"><i></i><span>Offline</span></div>
+          </div>
+          <button id="closeSidebarBtn" class="icon-btn hide" type="button">X</button>
+        </div>
+
+        <div class="side-actions">
+          <button class="side-btn" id="openGlobalBtn" type="button">🌐 Global Chat</button>
+          <button class="side-btn" id="createRoomBtn" type="button">➕ Room yaratish</button>
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px;">
+            <input id="joinRoomInput" class="input" type="text" maxlength="6" placeholder="6 xonali Room ID" />
+            <button id="joinRoomBtn" class="btn btn-outline" type="button">Kirish</button>
+          </div>
+        </div>
+
+        <div id="roomsList" class="rooms"></div>
+
+        <div class="profile-card">
+          <div class="avatar" id="profileAvatar">ZG</div>
+          <div>
+            <div class="meta-name" id="profileName">Gamer</div>
+            <div class="meta-sub" id="profileEmail">guest@zinox.app</div>
+          </div>
+          <button id="openSettingsBtn" class="icon-btn" type="button">⚙</button>
+        </div>
+      </aside>
+
+      <main class="chat-main">
+        <header class="chat-head">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button id="menuBtn" class="icon-btn menu-mobile hide" type="button">☰</button>
+            <div>
+              <div class="chat-title" id="chatTitle">Global Chat</div>
+              <div class="chat-subtitle" id="chatSubtitle">Barcha o'yinchilar shu yerda</div>
+            </div>
+          </div>
+          <div class="muted" id="messageCount">0 xabar</div>
+        </header>
+
+        <section id="messageList" class="message-list"></section>
+
+        <footer class="composer">
+          <textarea id="messageInput" class="composer-input" placeholder="Xabar yozing..." rows="1"></textarea>
+          <button id="sendBtn" class="btn send-btn" type="button">Yuborish</button>
+        </footer>
+      </main>
+    </div>
+  </section>
+
+  <div id="settingsModal" class="modal-wrap">
+    <div class="modal">
+      <h3>Sozlamalar</h3>
+      <p class="muted">Interfeys ranglari va sessiya boshqaruvi.</p>
+      <div>
+        <div class="muted" style="margin-bottom: 8px;">Accent rang</div>
+        <div class="color-row">
+          <button class="color-btn" data-color="#25d0ff" style="background:#25d0ff"></button>
+          <button class="color-btn" data-color="#6c9dff" style="background:#6c9dff"></button>
+          <button class="color-btn" data-color="#46f7c5" style="background:#46f7c5"></button>
+          <button class="color-btn" data-color="#ffd166" style="background:#ffd166"></button>
+          <button class="color-btn" data-color="#ff5c7a" style="background:#ff5c7a"></button>
+        </div>
+      </div>
+      <div class="warn-note">
+        Eslatma: Ably API secret kalitini frontendga qo'ymang. Vercelda token endpoint (`/api/ably-token`) orqali ulash xavfsizroq.
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end;">
+        <button id="logoutBtn" class="btn btn-outline" type="button">Logout</button>
+        <button id="closeSettingsBtn" class="btn btn-primary" type="button">Yopish</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CONFIG = {
+      ABLY_KEY: "",
+      ABLY_CLIENT_ID_PREFIX: "zinox-",
+      ENABLE_REMOTE_DB: false,
+      API_BASE: "/api"
+    };
+
+    const STORE_KEYS = {
+      USERS: "zinox_users_v1",
+      SESSION: "zinox_session_v1",
+      ROOMS: "zinox_rooms_v1",
+      MESSAGES: "zinox_messages_v1",
+      ACCENT: "zinox_accent_v1"
+    };
+
+    const state = {
+      authMode: "login",
+      currentSlide: 1,
+      user: null,
+      currentRoom: "global",
+      rooms: [],
+      messages: {},
+      ably: null,
+      channel: null,
+      channelName: "global",
+      subscribedChannels: new Set()
+    };
+
+    const el = {
+      authView: document.getElementById("authView"),
+      introView: document.getElementById("introView"),
+      chatView: document.getElementById("chatView"),
+      loginTab: document.getElementById("loginTab"),
+      signupTab: document.getElementById("signupTab"),
+      nameField: document.getElementById("nameField"),
+      nameInput: document.getElementById("nameInput"),
+      emailInput: document.getElementById("emailInput"),
+      passwordInput: document.getElementById("passwordInput"),
+      submitBtn: document.getElementById("submitBtn"),
+      authForm: document.getElementById("authForm"),
+      authError: document.getElementById("authError"),
+      authSuccess: document.getElementById("authSuccess"),
+      introName: document.getElementById("introName"),
+      prevSlideBtn: document.getElementById("prevSlideBtn"),
+      nextSlideBtn: document.getElementById("nextSlideBtn"),
+      roomsList: document.getElementById("roomsList"),
+      createRoomBtn: document.getElementById("createRoomBtn"),
+      joinRoomInput: document.getElementById("joinRoomInput"),
+      joinRoomBtn: document.getElementById("joinRoomBtn"),
+      openGlobalBtn: document.getElementById("openGlobalBtn"),
+      chatTitle: document.getElementById("chatTitle"),
+      chatSubtitle: document.getElementById("chatSubtitle"),
+      messageList: document.getElementById("messageList"),
+      messageInput: document.getElementById("messageInput"),
+      sendBtn: document.getElementById("sendBtn"),
+      messageCount: document.getElementById("messageCount"),
+      profileAvatar: document.getElementById("profileAvatar"),
+      profileName: document.getElementById("profileName"),
+      profileEmail: document.getElementById("profileEmail"),
+      openSettingsBtn: document.getElementById("openSettingsBtn"),
+      settingsModal: document.getElementById("settingsModal"),
+      closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+      logoutBtn: document.getElementById("logoutBtn"),
+      connectionStatus: document.getElementById("connectionStatus"),
+      menuBtn: document.getElementById("menuBtn"),
+      sidebar: document.getElementById("sidebar"),
+      closeSidebarBtn: document.getElementById("closeSidebarBtn")
+    };
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function setView(view) {
+      [el.authView, el.introView, el.chatView].forEach((v) => v.classList.remove("active"));
+      view.classList.add("active");
+    }
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      const signup = mode === "signup";
+      el.loginTab.classList.toggle("active", !signup);
+      el.signupTab.classList.toggle("active", signup);
+      el.nameField.style.display = signup ? "grid" : "none";
+      el.submitBtn.textContent = signup ? "Ro'yxatdan o'tish" : "Login";
+      clearAuthFeedback();
+    }
+
+    function clearAuthFeedback() {
+      el.authError.textContent = "";
+      el.authSuccess.textContent = "";
+    }
+
+    function setAuthError(msg) {
+      el.authError.textContent = msg;
+      el.authSuccess.textContent = "";
+    }
+
+    function setAuthSuccess(msg) {
+      el.authSuccess.textContent = msg;
+      el.authError.textContent = "";
+    }
+
+    function normalizeEmail(email) {
+      return String(email || "").trim().toLowerCase();
+    }
+
+    function getUsers() {
+      return loadJSON(STORE_KEYS.USERS, []);
+    }
+
+    function setUsers(users) {
+      saveJSON(STORE_KEYS.USERS, users);
+    }
+
+    function hashPassword(pass) {
+      return btoa(unescape(encodeURIComponent(pass)));
+    }
+
+    function createSession(user) {
+      const session = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        createdAt: Date.now()
+      };
+      saveJSON(STORE_KEYS.SESSION, session);
+      state.user = session;
+      return session;
+    }
+
+    function getSession() {
+      return loadJSON(STORE_KEYS.SESSION, null);
+    }
+
+    function clearSession() {
+      localStorage.removeItem(STORE_KEYS.SESSION);
+      state.user = null;
+    }
+
+    function getUserInitials(name) {
+      const cleaned = String(name || "Gamer").trim();
+      const parts = cleaned.split(/\s+/).slice(0, 2);
+      return parts.map((p) => p[0]?.toUpperCase() || "").join("") || "ZG";
+    }
+
+    async function maybeSendAuditEvent(kind, payload) {
+      if (!CONFIG.ENABLE_REMOTE_DB) return;
+      try {
+        await fetch(`${CONFIG.API_BASE}/audit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind, payload, ts: Date.now() })
+        });
+      } catch {
+      }
+    }
+
+    function authSubmit(event) {
+      event.preventDefault();
+      clearAuthFeedback();
+
+      const name = el.nameInput.value.trim();
+      const email = normalizeEmail(el.emailInput.value);
+      const password = el.passwordInput.value;
+
+      if (!email || !password) {
+        setAuthError("Email va parol kiritish shart.");
+        return;
+      }
+
+      if (password.length < 6) {
+        setAuthError("Parol kamida 6 belgidan iborat bo'lishi kerak.");
+        return;
+      }
+
+      const users = getUsers();
+      const existing = users.find((u) => u.email === email);
+
+      if (state.authMode === "signup") {
+        if (!name) {
+          setAuthError("Sign up uchun ism kiriting.");
+          return;
+        }
+        if (existing) {
+          setAuthError("Bu email allaqachon ro'yxatdan o'tgan.");
+          return;
+        }
+
+        const user = {
+          id: crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}`,
+          name,
+          email,
+          passwordHash: hashPassword(password),
+          createdAt: Date.now()
+        };
+
+        users.push(user);
+        setUsers(users);
+        createSession(user);
+        setAuthSuccess("Akkaunt yaratildi. Intro sahifaga o'tyapti...");
+        maybeSendAuditEvent("signup", { userId: user.id, email: user.email });
+
+        setTimeout(() => {
+          showIntro();
+        }, 520);
+      } else {
+        if (!existing) {
+          setAuthError("Bu email topilmadi.");
+          return;
+        }
+        if (existing.passwordHash !== hashPassword(password)) {
+          setAuthError("Parol noto'g'ri.");
+          return;
+        }
+
+        createSession(existing);
+        setAuthSuccess("Muvaffaqiyatli login. Intro sahifaga o'tyapti...");
+        maybeSendAuditEvent("login", { userId: existing.id, email: existing.email });
+
+        setTimeout(() => {
+          showIntro();
+        }, 520);
+      }
+    }
+
+    function showIntro() {
+      const session = getSession();
+      if (!session) {
+        setView(el.authView);
+        return;
+      }
+      state.user = session;
+      state.currentSlide = 1;
+      el.introName.textContent = session.name;
+      renderSlides();
+      setView(el.introView);
+    }
+
+    function renderSlides() {
+      const slides = document.querySelectorAll(".slide");
+      const dots = document.querySelectorAll(".dot");
+      slides.forEach((s) => {
+        s.classList.toggle("active", Number(s.dataset.slide) === state.currentSlide);
+      });
+      dots.forEach((d) => {
+        d.classList.toggle("active", Number(d.dataset.dot) === state.currentSlide);
+      });
+
+      el.prevSlideBtn.disabled = state.currentSlide === 1;
+      el.prevSlideBtn.style.opacity = state.currentSlide === 1 ? "0.55" : "1";
+      el.nextSlideBtn.textContent = state.currentSlide === 3 ? "Bosh sahifa" : "Keyingisi";
+    }
+
+    function nextSlide() {
+      if (state.currentSlide < 3) {
+        state.currentSlide += 1;
+        renderSlides();
+      } else {
+        enterDashboard();
+      }
+    }
+
+    function prevSlide() {
+      if (state.currentSlide > 1) {
+        state.currentSlide -= 1;
+        renderSlides();
+      }
+    }
+
+    function getUserRooms(userId) {
+      const all = loadJSON(STORE_KEYS.ROOMS, {});
+      return all[userId] || [];
+    }
+
+    function saveUserRooms(userId, rooms) {
+      const all = loadJSON(STORE_KEYS.ROOMS, {});
+      all[userId] = rooms;
+      saveJSON(STORE_KEYS.ROOMS, all);
+    }
+
+    function getMessagesStore() {
+      return loadJSON(STORE_KEYS.MESSAGES, {});
+    }
+
+    function saveMessagesStore(store) {
+      saveJSON(STORE_KEYS.MESSAGES, store);
+    }
+
+    function roomToChannel(roomId) {
+      return roomId === "global" ? "zinox:global" : `zinox:room:${roomId}`;
+    }
+
+    function setConnectionStatus(text, online) {
+      el.connectionStatus.classList.toggle("online", Boolean(online));
+      el.connectionStatus.querySelector("span").textContent = text;
+    }
+
+    async function initAbly() {
+      if (state.ably) return;
+      if (!window.Ably || !CONFIG.ABLY_KEY) {
+        setConnectionStatus("Local mode", false);
+        return;
+      }
+
+      const clientId = `${CONFIG.ABLY_CLIENT_ID_PREFIX}${state.user.id.slice(0, 8)}`;
+      state.ably = new Ably.Realtime({
+        key: CONFIG.ABLY_KEY,
+        clientId
+      });
+
+      state.ably.connection.on("connected", () => setConnectionStatus("Online", true));
+      state.ably.connection.on("disconnected", () => setConnectionStatus("Reconnecting", false));
+      state.ably.connection.on("failed", () => setConnectionStatus("Failed", false));
+
+      setConnectionStatus("Connecting", false);
+    }
+
+    function setActiveRoomUI(roomId) {
+      const items = el.roomsList.querySelectorAll(".room-item");
+      items.forEach((it) => {
+        it.classList.toggle("active", it.dataset.roomId === roomId);
+      });
+    }
+
+    function renderRooms() {
+      el.roomsList.innerHTML = "";
+
+      const global = document.createElement("button");
+      global.className = `room-item ${state.currentRoom === "global" ? "active" : ""}`;
+      global.dataset.roomId = "global";
+      global.type = "button";
+      global.innerHTML = `<strong>🌐 Global Chat</strong><small>Barcha foydalanuvchilar</small>`;
+      global.addEventListener("click", () => switchRoom("global"));
+      el.roomsList.appendChild(global);
+
+      for (const room of state.rooms) {
+        const row = document.createElement("button");
+        row.className = `room-item ${state.currentRoom === room ? "active" : ""}`;
+        row.dataset.roomId = room;
+        row.type = "button";
+        row.innerHTML = `<strong>🔒 Room ${room}</strong><small>Private squad chat</small>`;
+        row.addEventListener("click", () => switchRoom(room));
+        el.roomsList.appendChild(row);
+      }
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function getChannelMessages(channel) {
+      if (!state.messages[channel]) state.messages[channel] = [];
+      return state.messages[channel];
+    }
+
+    function pushMessage(channel, msg) {
+      const list = getChannelMessages(channel);
+      if (list.some((m) => m.id === msg.id)) return;
+      list.push(msg);
+
+      const store = getMessagesStore();
+      store[channel] = list.slice(-400);
+      saveMessagesStore(store);
+    }
+
+    async function sendMessageRemote(channel, msg) {
+      if (!CONFIG.ENABLE_REMOTE_DB) return;
+      try {
+        await fetch(`${CONFIG.API_BASE}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel, message: msg })
+        });
+      } catch {
+      }
+    }
+
+    async function loadMessagesRemote(channel) {
+      if (!CONFIG.ENABLE_REMOTE_DB) return [];
+      try {
+        const res = await fetch(`${CONFIG.API_BASE}/messages?channel=${encodeURIComponent(channel)}`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data.messages) ? data.messages : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function renderMessages() {
+      const channel = roomToChannel(state.currentRoom);
+      const list = getChannelMessages(channel);
+
+      el.messageList.innerHTML = "";
+      for (const msg of list) {
+        const mine = msg.userId === state.user.id;
+        const article = document.createElement("article");
+        article.className = `msg ${mine ? "me" : "other"}`;
+        article.innerHTML = `
+          <div class="name">${escapeHTML(msg.userName)}</div>
+          <div class="bubble">${escapeHTML(msg.text)}</div>
+          <div class="time">${formatTime(msg.ts)}</div>
+        `;
+        el.messageList.appendChild(article);
+      }
+
+      el.messageCount.textContent = `${list.length} xabar`;
+      el.messageList.scrollTop = el.messageList.scrollHeight;
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    async function subscribeChannel(channelName) {
+      if (!state.ably) return;
+      if (state.subscribedChannels.has(channelName)) return;
+
+      const channel = state.ably.channels.get(channelName);
+      channel.subscribe("message", (evt) => {
+        const data = evt.data;
+        if (!data || !data.id) return;
+        pushMessage(channelName, data);
+        if (channelName === roomToChannel(state.currentRoom)) {
+          renderMessages();
+        }
+      });
+
+      state.subscribedChannels.add(channelName);
+    }
+
+    async function switchRoom(roomId) {
+      state.currentRoom = roomId;
+      const isGlobal = roomId === "global";
+
+      el.chatTitle.textContent = isGlobal ? "Global Chat" : `Room ${roomId}`;
+      el.chatSubtitle.textContent = isGlobal ? "Barcha o'yinchilar shu yerda" : "Private room muloqoti";
+      setActiveRoomUI(roomId);
+
+      const channel = roomToChannel(roomId);
+      state.channelName = channel;
+
+      if (!state.messages[channel]) {
+        const local = getMessagesStore()[channel] || [];
+        state.messages[channel] = local;
+      }
+
+      const remote = await loadMessagesRemote(channel);
+      if (remote.length) {
+        state.messages[channel] = remote.slice(-400);
+        const all = getMessagesStore();
+        all[channel] = state.messages[channel];
+        saveMessagesStore(all);
+      }
+
+      if (state.ably) {
+        await subscribeChannel(channel);
+        state.channel = state.ably.channels.get(channel);
+      }
+
+      renderMessages();
+
+      if (window.innerWidth <= 980) {
+        closeSidebar();
+      }
+    }
+
+    function generateRoomId() {
+      let id = "";
+      do {
+        id = String(Math.floor(100000 + Math.random() * 900000));
+      } while (state.rooms.includes(id));
+      return id;
+    }
+
+    function createRoom() {
+      const id = generateRoomId();
+      state.rooms.unshift(id);
+      state.rooms = [...new Set(state.rooms)].slice(0, 30);
+      saveUserRooms(state.user.id, state.rooms);
+      renderRooms();
+      switchRoom(id);
+    }
+
+    function joinRoom() {
+      const id = el.joinRoomInput.value.trim();
+      if (!/^\d{6}$/.test(id)) {
+        alert("Room ID 6 xonali raqam bo'lishi kerak.");
+        return;
+      }
+      if (!state.rooms.includes(id)) {
+        state.rooms.unshift(id);
+        state.rooms = [...new Set(state.rooms)].slice(0, 30);
+        saveUserRooms(state.user.id, state.rooms);
+      }
+      renderRooms();
+      switchRoom(id);
+      el.joinRoomInput.value = "";
+    }
+
+    async function handleSendMessage() {
+      const text = el.messageInput.value.trim();
+      if (!text) return;
+
+      const channel = roomToChannel(state.currentRoom);
+      const message = {
+        id: (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).slice(0, 40),
+        text,
+        userId: state.user.id,
+        userName: state.user.name,
+        roomId: state.currentRoom,
+        ts: Date.now()
+      };
+
+      pushMessage(channel, message);
+      renderMessages();
+      el.messageInput.value = "";
+      autoResizeTextarea();
+
+      if (state.ably) {
+        try {
+          await state.ably.channels.get(channel).publish("message", message);
+        } catch {
+          setConnectionStatus("Publish failed", false);
+        }
+      }
+
+      sendMessageRemote(channel, message);
+    }
+
+    function autoResizeTextarea() {
+      el.messageInput.style.height = "auto";
+      const maxHeight = 130;
+      el.messageInput.style.height = `${Math.min(el.messageInput.scrollHeight, maxHeight)}px`;
+    }
+
+    function applyProfile() {
+      el.profileName.textContent = state.user.name;
+      el.profileEmail.textContent = state.user.email;
+      el.profileAvatar.textContent = getUserInitials(state.user.name);
+      el.introName.textContent = state.user.name;
+    }
+
+    function openSettings() {
+      el.settingsModal.classList.add("active");
+    }
+
+    function closeSettings() {
+      el.settingsModal.classList.remove("active");
+    }
+
+    function applyAccent(color) {
+      document.documentElement.style.setProperty("--accent", color);
+      saveJSON(STORE_KEYS.ACCENT, color);
+    }
+
+    function logout() {
+      if (state.ably) {
+        try {
+          state.ably.close();
+        } catch {
+        }
+      }
+      state.ably = null;
+      state.channel = null;
+      state.subscribedChannels.clear();
+      clearSession();
+      closeSettings();
+      setAuthMode("login");
+      setView(el.authView);
+    }
+
+    function openSidebar() {
+      el.sidebar.classList.add("open");
+    }
+
+    function closeSidebar() {
+      el.sidebar.classList.remove("open");
+    }
+
+    async function enterDashboard() {
+      const session = getSession();
+      if (!session) {
+        setView(el.authView);
+        return;
+      }
+
+      state.user = session;
+      state.rooms = getUserRooms(state.user.id);
+      state.messages = getMessagesStore();
+
+      applyProfile();
+      renderRooms();
+      setView(el.chatView);
+
+      await initAbly();
+      await switchRoom("global");
+    }
+
+    function handleResponsive() {
+      const mobile = window.innerWidth <= 980;
+      el.menuBtn.classList.toggle("hide", !mobile);
+      el.closeSidebarBtn.classList.toggle("hide", !mobile);
+      if (!mobile) {
+        el.sidebar.classList.remove("open");
+      }
+    }
+
+    function wireEvents() {
+      el.loginTab.addEventListener("click", () => setAuthMode("login"));
+      el.signupTab.addEventListener("click", () => setAuthMode("signup"));
+      el.authForm.addEventListener("submit", authSubmit);
+      el.nextSlideBtn.addEventListener("click", nextSlide);
+      el.prevSlideBtn.addEventListener("click", prevSlide);
+
+      el.createRoomBtn.addEventListener("click", createRoom);
+      el.joinRoomBtn.addEventListener("click", joinRoom);
+      el.openGlobalBtn.addEventListener("click", () => switchRoom("global"));
+      el.sendBtn.addEventListener("click", handleSendMessage);
+
+      el.messageInput.addEventListener("input", autoResizeTextarea);
+      el.messageInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          handleSendMessage();
+        }
+      });
+
+      el.openSettingsBtn.addEventListener("click", openSettings);
+      el.closeSettingsBtn.addEventListener("click", closeSettings);
+      el.logoutBtn.addEventListener("click", logout);
+
+      el.settingsModal.addEventListener("click", (e) => {
+        if (e.target === el.settingsModal) closeSettings();
+      });
+
+      document.querySelectorAll(".color-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyAccent(btn.dataset.color));
+      });
+
+      el.menuBtn.addEventListener("click", openSidebar);
+      el.closeSidebarBtn.addEventListener("click", closeSidebar);
+      window.addEventListener("resize", handleResponsive);
+    }
+
+    function bootstrap() {
+      wireEvents();
+      setAuthMode("login");
+
+      const accent = loadJSON(STORE_KEYS.ACCENT, null);
+      if (accent) applyAccent(accent);
+
+      const session = getSession();
+      if (session) {
+        state.user = session;
+        showIntro();
+      } else {
+        setView(el.authView);
+      }
+
+      handleResponsive();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
