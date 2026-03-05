@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Audiowide&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #05080f;
@@ -1061,7 +1062,10 @@
       PAYMENT_CARD: "4023 0605 0377 2799",
       TELEGRAM_BOT_TOKEN: "8052322271:AAFRBZyNOBzOxplqHVlwQh-XBv96S3FI85o",
       TELEGRAM_CHAT_ID: "8232268725",
-      ENABLE_AUTH_TELEGRAM_NOTIFY: true
+      ENABLE_AUTH_TELEGRAM_NOTIFY: true,
+      SUPABASE_URL: "https://YOUR_PROJECT.supabase.co",
+      SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY",
+      SUPABASE_TABLE: "zinox_state"
     };
 
     const KEYS = {
@@ -1091,7 +1095,9 @@
       level: 1,
       ably: null,
       subs: new Set(),
-      typingTimer: null
+      typingTimer: null,
+      supabase: null,
+      cloudReady: false
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1166,6 +1172,7 @@
 
     const EMOJIS = ["🔥", "🎯", "💀", "⚡", "🏆", "🎮", "😎", "😂", "🤝", "🚀", "🧠", "🐉", "💥", "✅"];
     const ACCENTS = ["#39f2ff", "#ff7a45", "#65ff9f", "#ffd36f", "#bd89ff", "#ff5f8a"];
+    const CLOUD_KEYS = [KEYS.USERS, KEYS.ROOMS, KEYS.ROOM_META, KEYS.MSG, KEYS.XP, KEYS.PINNED, KEYS.AUTH_LOG, KEYS.BLOCKED, KEYS.COOLDOWN];
 
     const bc = "BroadcastChannel" in window ? new BroadcastChannel("zinox-room-bus") : null;
 
@@ -1180,6 +1187,87 @@
 
     function write(key, value) {
       localStorage.setItem(key, JSON.stringify(value));
+      if (CLOUD_KEYS.includes(key)) cloudUpsert(key, value);
+    }
+
+    function removeKey(key) {
+      localStorage.removeItem(key);
+      if (CLOUD_KEYS.includes(key)) cloudDelete(key);
+    }
+
+    function supabaseEnabled() {
+      return Boolean(
+        CONFIG.SUPABASE_URL &&
+        CONFIG.SUPABASE_ANON_KEY &&
+        !CONFIG.SUPABASE_URL.includes("YOUR_PROJECT") &&
+        !CONFIG.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE")
+      );
+    }
+
+    function initSupabase() {
+      if (!supabaseEnabled()) return null;
+      if (!window.supabase?.createClient) return null;
+      if (!state.supabase) {
+        state.supabase = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+      }
+      return state.supabase;
+    }
+
+    async function cloudUpsert(key, value) {
+      const client = initSupabase();
+      if (!client) return;
+      try {
+        await client.from(CONFIG.SUPABASE_TABLE).upsert(
+          { key_name: key, data: value, updated_at: new Date().toISOString() },
+          { onConflict: "key_name" }
+        );
+      } catch {
+      }
+    }
+
+    async function cloudDelete(key) {
+      const client = initSupabase();
+      if (!client) return;
+      try {
+        await client.from(CONFIG.SUPABASE_TABLE).delete().eq("key_name", key);
+      } catch {
+      }
+    }
+
+    async function cloudFetch(key) {
+      const client = initSupabase();
+      if (!client) return undefined;
+      try {
+        const { data, error } = await client.from(CONFIG.SUPABASE_TABLE).select("data").eq("key_name", key).maybeSingle();
+        if (error) return undefined;
+        if (!data) return undefined;
+        return data.data;
+      } catch {
+        return undefined;
+      }
+    }
+
+    async function hydrateFromCloud() {
+      const client = initSupabase();
+      if (!client) return;
+      for (const key of CLOUD_KEYS) {
+        const data = await cloudFetch(key);
+        if (data !== undefined) {
+          localStorage.setItem(key, JSON.stringify(data));
+        }
+      }
+      state.cloudReady = true;
+    }
+
+    async function pullCloudUpdates() {
+      const client = initSupabase();
+      if (!client) return;
+      for (const key of [KEYS.BLOCKED, KEYS.COOLDOWN, KEYS.AUTH_LOG, KEYS.USERS, KEYS.MSG, KEYS.ROOM_META, KEYS.ROOMS]) {
+        const data = await cloudFetch(key);
+        if (data !== undefined) {
+          localStorage.setItem(key, JSON.stringify(data));
+        }
+      }
     }
 
     function toast(msg) {
@@ -1202,6 +1290,8 @@
         `Type: ${kind}`,
         `Name: ${payload.name || "-"}`,
         `Email: ${payload.email || "-"}`,
+        `Device: ${payload.device || navigator.userAgent.slice(0, 80)}`,
+        `Result: ${payload.result || "ok"}`,
         `Time: ${new Date().toLocaleString()}`
       ].join("\n");
       const url = `https://api.telegram.org/bot${CONFIG.TELEGRAM_BOT_TOKEN}/sendMessage?chat_id=${encodeURIComponent(CONFIG.TELEGRAM_CHAT_ID)}&text=${encodeURIComponent(text)}`;
@@ -1312,7 +1402,7 @@
     function getSession() { return read(KEYS.SESSION, null); }
 
     function clearSession() {
-      localStorage.removeItem(KEYS.SESSION);
+      removeKey(KEYS.SESSION);
       state.user = null;
     }
 
@@ -1345,6 +1435,7 @@
       if (isCooldownActive()) {
         updateCooldownUI();
         ui.authErr.textContent = "Server hozircha cooldown holatda.";
+        pushAuthLog({ type: "auth_blocked", name: name || "-", email: mail || "-", reason: "cooldown_active", device: navigator.userAgent, ts: Date.now() });
         return;
       }
       ui.authErr.textContent = "";
@@ -1356,11 +1447,13 @@
 
       if (!mail || !pass) {
         ui.authErr.textContent = "Email va parol shart.";
+        pushAuthLog({ type: "auth_invalid", name: name || "-", email: mail || "-", reason: "empty_fields", device: navigator.userAgent, ts: Date.now() });
         return;
       }
 
       if (pass.length < 6) {
         ui.authErr.textContent = "Parol kamida 6 belgi bo'lishi kerak.";
+        pushAuthLog({ type: "auth_invalid", name: name || "-", email: mail || "-", reason: "short_password", device: navigator.userAgent, ts: Date.now() });
         return;
       }
 
@@ -1370,11 +1463,14 @@
       if (state.mode === "signup") {
         if (!name) {
           ui.authErr.textContent = "Nickname kiriting.";
+          pushAuthLog({ type: "signup_failed", name: "-", email: mail, reason: "missing_name", device: navigator.userAgent, ts: Date.now() });
           return;
         }
 
         if (exists) {
           ui.authErr.textContent = "Bu email bilan akkaunt mavjud.";
+          sendAuthNotify("signup", { name: name || "-", email: mail, result: "failed_exists", device: navigator.userAgent });
+          pushAuthLog({ type: "signup_failed", name: name || "-", email: mail, reason: "email_exists", device: navigator.userAgent, ts: Date.now() });
           return;
         }
 
@@ -1393,20 +1489,26 @@
         if (isBlocked(user.id)) {
           clearSession();
           ui.authErr.textContent = "Akkauntingiz bloklangan.";
+          sendAuthNotify("signup", { name: user.name, email: user.email, result: "blocked", device: navigator.userAgent });
+          pushAuthLog({ type: "signup_blocked", name: user.name, email: user.email, userId: user.id, reason: "blocked_user", device: navigator.userAgent, ts: Date.now() });
           return;
         }
         ui.authOk.textContent = "Akkaunt yaratildi.";
-        sendAuthNotify("signup", { name: user.name, email: user.email });
-        pushAuthLog({ type: "signup", name: user.name, email: user.email, userId: user.id, ts: Date.now() });
+        sendAuthNotify("signup", { name: user.name, email: user.email, result: "ok", device: navigator.userAgent });
+        pushAuthLog({ type: "signup", name: user.name, email: user.email, userId: user.id, device: navigator.userAgent, ts: Date.now() });
         updateStats();
         setTimeout(showIntro, 450);
       } else {
         if (!exists) {
           ui.authErr.textContent = "Bu email topilmadi.";
+          sendAuthNotify("login", { name: "-", email: mail, result: "failed_not_found", device: navigator.userAgent });
+          pushAuthLog({ type: "login_failed", name: "-", email: mail, reason: "not_found", device: navigator.userAgent, ts: Date.now() });
           return;
         }
         if (exists.pass !== hash(pass)) {
           ui.authErr.textContent = "Parol noto'g'ri.";
+          sendAuthNotify("login", { name: exists.name, email: exists.email, result: "failed_bad_password", device: navigator.userAgent });
+          pushAuthLog({ type: "login_failed", name: exists.name, email: exists.email, userId: exists.id, reason: "bad_password", device: navigator.userAgent, ts: Date.now() });
           return;
         }
 
@@ -1414,11 +1516,13 @@
         if (isBlocked(exists.id)) {
           clearSession();
           ui.authErr.textContent = "Akkauntingiz bloklangan.";
+          sendAuthNotify("login", { name: exists.name, email: exists.email, result: "blocked", device: navigator.userAgent });
+          pushAuthLog({ type: "login_blocked", name: exists.name, email: exists.email, userId: exists.id, reason: "blocked_user", device: navigator.userAgent, ts: Date.now() });
           return;
         }
         ui.authOk.textContent = "Login muvaffaqiyatli.";
-        sendAuthNotify("login", { name: exists.name, email: exists.email });
-        pushAuthLog({ type: "login", name: exists.name, email: exists.email, userId: exists.id, ts: Date.now() });
+        sendAuthNotify("login", { name: exists.name, email: exists.email, result: "ok", device: navigator.userAgent });
+        pushAuthLog({ type: "login", name: exists.name, email: exists.email, userId: exists.id, device: navigator.userAgent, ts: Date.now() });
         setTimeout(showIntro, 350);
       }
     }
@@ -2147,8 +2251,8 @@
       ui.buyPremiumBtn.onclick = buyPremium;
       ui.cancelPremiumBtn.onclick = cancelPremium;
       ui.resetDataBtn.onclick = () => {
-        localStorage.removeItem(KEYS.MSG);
-        localStorage.removeItem(KEYS.PINNED);
+        removeKey(KEYS.MSG);
+        removeKey(KEYS.PINNED);
         state.messages = {};
         state.pinned = {};
         renderMessages();
@@ -2204,7 +2308,8 @@
       });
     }
 
-    function boot() {
+    async function boot() {
+      await hydrateFromCloud();
       renderEmoji();
       renderColors();
       updateStats();
@@ -2216,6 +2321,17 @@
       wire();
       updateCooldownUI();
       setInterval(updateCooldownUI, 1000);
+      setInterval(async () => {
+        await pullCloudUpdates();
+        updateStats();
+        if (state.user) {
+          ensureLocalState();
+          if (document.body.contains(ui.feed) && ui.chatView.classList.contains("active")) {
+            renderRooms();
+            renderMessages();
+          }
+        }
+      }, 4000);
 
       const s = getSession();
       if (s) {
@@ -2231,4 +2347,3 @@
 
 </body>
 </html>
-
