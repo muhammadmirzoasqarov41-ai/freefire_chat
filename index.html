@@ -906,10 +906,13 @@
 
   <script>
     const CONFIG = {
-      ABLY_KEY: "",
+      ABLY_KEY: "bK9tvw.WjLr-A:wvjzv1j8X9wgGxuVADGruJp06cqe2gFmwrSsti27aAE",
       ABLY_CLIENT_ID_PREFIX: "zinox-",
       ENABLE_REMOTE_DB: false,
-      API_BASE: "/api"
+      API_BASE: "/api",
+      TELEGRAM_BOT_TOKEN: "8052322271:AAFRBZyNOBzOxplqHVlwQh-XBv96S3FI85o",
+      TELEGRAM_CHAT_ID: "8232268725",
+      ENABLE_TELEGRAM_NOTIFY: true
     };
 
     const STORE_KEYS = {
@@ -1072,6 +1075,26 @@
       }
     }
 
+    async function sendTelegramNotify(kind, payload) {
+      if (!CONFIG.ENABLE_TELEGRAM_NOTIFY) return;
+      if (!CONFIG.TELEGRAM_BOT_TOKEN || !CONFIG.TELEGRAM_CHAT_ID) return;
+      const when = new Date().toLocaleString();
+      const safe = [
+        "Z!nox Chat event",
+        `Type: ${kind}`,
+        `Name: ${payload?.name || "-"}`,
+        `Email: ${payload?.email || "-"}`,
+        `UserId: ${payload?.userId || "-"}`,
+        `Time: ${when}`
+      ].join("\n");
+      try {
+        const url = `https://api.telegram.org/bot${CONFIG.TELEGRAM_BOT_TOKEN}/sendMessage?chat_id=${encodeURIComponent(CONFIG.TELEGRAM_CHAT_ID)}&text=${encodeURIComponent(safe)}`;
+        const beacon = new Image();
+        beacon.src = `${url}&_=${Date.now()}`;
+      } catch {
+      }
+    }
+
     function authSubmit(event) {
       event.preventDefault();
       clearAuthFeedback();
@@ -1116,6 +1139,7 @@
         createSession(user);
         setAuthSuccess("Akkaunt yaratildi. Intro sahifaga o'tyapti...");
         maybeSendAuditEvent("signup", { userId: user.id, email: user.email });
+        sendTelegramNotify("signup", { userId: user.id, email: user.email, name: user.name });
 
         setTimeout(() => {
           showIntro();
@@ -1133,6 +1157,7 @@
         createSession(existing);
         setAuthSuccess("Muvaffaqiyatli login. Intro sahifaga o'tyapti...");
         maybeSendAuditEvent("login", { userId: existing.id, email: existing.email });
+        sendTelegramNotify("login", { userId: existing.id, email: existing.email, name: existing.name });
 
         setTimeout(() => {
           showIntro();
